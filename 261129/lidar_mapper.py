@@ -28,7 +28,7 @@ class LidarMapper(Node):
             angle = msg.angle_min + i * msg.angle_increment
 
             point = PointStamped()
-            point.header.frame_id = 'hello_laser'
+            point.header.frame_id = msg.header.frame_id
             point.header.stamp = rclpy.time.Time().to_msg()
             point.point.x = r * math.cos(angle)
             point.point.y = r * math.sin(angle)
