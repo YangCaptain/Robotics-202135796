@@ -14,6 +14,14 @@
 | 11/15 (일) | [`261115`](./261115) | 버튼 입력, ADC·PWM, 부저, 서보모터 제어 | Tinkercad (Uno) / ESP32 |
 | 11/21 (토) | [`261121`](./261121) | UART·I2C 통신, IMU·LiDAR 센서, ROS2 기초 (Pub/Sub) | ESP32 / ROS2 Jazzy |
 | 11/22 (일) | [`261122`](./261122) | 노드 체이닝, Launch 파일, 서비스·커스텀 인터페이스 | ROS2 Jazzy |
+| 11/28 (토) | [`261128`](./261128) | Physical AI·AMR, LiDAR, Gazebo 장애물 회피 (상태 머신, 탈출 동작) | ROS2 Jazzy / Gazebo |
+| 11/29 (일) | [`261129`](./261129) | TF 방송·수신, LaserScan 좌표 변환, LiDAR Mapper, SLAM·Localization | ROS2 Jazzy / Gazebo |
+
+## 프로젝트
+
+| 프로젝트 | 폴더 | 주제 | 플랫폼 |
+|---|---|---|---|
+| Project #1 | [`Project01`](./Project01) | LiDAR 기반 장애물 회피 주행 (실제 로봇, 주행 영상 포함) | ESP32 (Arduino) |
 
 ## 저장소 구조
 
@@ -25,9 +33,15 @@ Robotics-202135796/
 ├── 261121/            # 센서 통신, ROS2 기초
 │   ├── Arduino/       # IMU, LiDAR, 모터 테스트 코드
 │   └── 1_pubsub/      # ROS2 talker / listener 패키지
-└── 261122/            # ROS2 서비스
-    ├── custom_interfaces/   # 커스텀 msg / srv 정의
-    └── 2_srvmsg/            # 서비스 서버 / 클라이언트 패키지
+├── 261122/            # ROS2 서비스
+│   ├── custom_interfaces/   # 커스텀 msg / srv 정의
+│   └── 2_srvmsg/            # 서비스 서버 / 클라이언트 패키지
+├── 261128/            # LiDAR 장애물 회피 노드 (simple_oa, simple_yaw_oa, simple_yaw_escape_oa)
+├── 261129/            # TF 실습, tf_listener_laser, lidar_mapper, TF 트리 PDF
+└── Project01/         # 실제 로봇 장애물 회피 주행
+    ├── DriveCode/     # ESP32 주행 코드 (DriveCode.ino)
+    ├── DriveVideo.mp4 # 주행 영상
+    └── algorithm.png  # 알고리즘 의사코드
 ```
 
 각 폴더의 README에 이론적 배경, 핵심 기술, 실험 과정, 결과 분석, 실행 방법을 정리했습니다.
@@ -35,5 +49,6 @@ Robotics-202135796/
 ## 개발 환경
 
 - Ubuntu 24.04, ROS2 Jazzy
+- Gazebo + TurtleBot3 (burger), RViz2, slam_toolbox
 - Arduino IDE 2.x + esp32 by Espressif 보드 패키지
 - 보드: ESP32 (D1 R32), Arduino Uno (Tinkercad 시뮬레이션)
