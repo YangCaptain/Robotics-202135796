@@ -1,3 +1,6 @@
+### 알고리즘 (의사코드)
+![Algorithm](./algorithm.png)
+
 # Project01 — LiDAR 기반 장애물 회피 주행 (실제 로봇)
 
 ## 1. 개요
