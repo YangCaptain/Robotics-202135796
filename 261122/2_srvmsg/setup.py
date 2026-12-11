@@ -24,8 +24,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-        'add_ints_client = 2_srvmsg.add_ints_client.main',
-        'add_ints_server = 2_srvmsg.add_ints_server.main',
+        'add_ints_client = 2_srvmsg.add_ints_client:main',
+        'add_ints_server = 2_srvmsg.add_ints_server:main',
         'move_robot_server = 2_srvmsg.move_robot_server:main',
         'move_robot_client = 2_srvmsg.move_robot_client:main',
         ],
