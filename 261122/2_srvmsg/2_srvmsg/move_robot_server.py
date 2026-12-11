@@ -20,7 +20,7 @@ class MoveRobotServer(Node):
             return response
 
         response.result_pose.x = pose.x + distance * math.cos(pose.theta)
-        response.result_pose.y = pose.x + distance * math.sin(pose.theta)
+        response.result_pose.y = pose.y + distance * math.sin(pose.theta)
         response.result_pose.theta= pose.theta
         response.success = True
 
