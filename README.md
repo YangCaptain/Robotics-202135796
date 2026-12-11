@@ -16,6 +16,8 @@
 | 11/22 (일) | [`261122`](./261122) | 노드 체이닝, Launch 파일, 서비스·커스텀 인터페이스 | ROS2 Jazzy |
 | 11/28 (토) | [`261128`](./261128) | Physical AI·AMR, LiDAR, Gazebo 장애물 회피 (상태 머신, 탈출 동작) | ROS2 Jazzy / Gazebo |
 | 11/29 (일) | [`261129`](./261129) | TF 방송·수신, LaserScan 좌표 변환, LiDAR Mapper, SLAM·Localization | ROS2 Jazzy / Gazebo |
+| 12/05 (토) | [`261205`](./261205) | Occupancy Grid·베이즈 갱신, SLAM 사이클, 지도 저장, AMCL, 커스텀 월드, EKF 센서 퓨전, 설정 파일 커스터마이즈 | ROS2 Jazzy / Gazebo / slam_toolbox |
+| 12/06 (일) | [`261206`](./261206) | Nav2 자율주행, Lifecycle, Costmap 튜닝, Dijkstra·A*, Pure Pursuit·MPPI, Behavior Tree | ROS2 Jazzy / Gazebo / Nav2 |
 
 ## 프로젝트
 
@@ -38,6 +40,17 @@ Robotics-202135796/
 │   └── 2_srvmsg/            # 서비스 서버 / 클라이언트 패키지
 ├── 261128/            # LiDAR 장애물 회피 노드 (simple_oa, simple_yaw_oa, simple_yaw_escape_oa)
 ├── 261129/            # TF 실습, tf_listener_laser, lidar_mapper, TF 트리 PDF
+├── 261205/            # SLAM, 커스텀 월드, 센서 퓨전
+│   ├── 5_slam/            # SLAM 원클릭 launch, random_motion
+│   ├── 6_gazebo/          # 커스텀 월드 (custom.world) launch
+│   ├── 7_sensor_fusion/   # EKF (robot_localization) + SLAM launch
+│   ├── 8_custom_config/   # /opt 설정을 패키지로 옮긴 커스텀 SLAM
+│   └── map/               # 저장한 지도 (.pgm / .yaml)
+├── 261206/            # Nav2 자율주행
+│   ├── 9_navigation/      # 커스텀 월드 + 브리지(cmd_vel: Twist) 설정
+│   ├── 10_costmap/        # nav2 bringup + nav2_params.yaml 튜닝
+│   ├── *.rviz             # Global / Local Costmap RViz 설정
+│   └── dijkstra_astar.py  # Dijkstra / A* 비교
 └── Project01/         # 실제 로봇 장애물 회피 주행
     ├── DriveCode/     # ESP32 주행 코드 (DriveCode.ino)
     ├── DriveVideo.mp4 # 주행 영상
@@ -49,6 +62,7 @@ Robotics-202135796/
 ## 개발 환경
 
 - Ubuntu 24.04, ROS2 Jazzy
-- Gazebo + TurtleBot3 (burger), RViz2, slam_toolbox
+- Gazebo + TurtleBot3 (burger), RViz2
+- slam_toolbox, Nav2 (nav2_bringup), robot_localization
 - Arduino IDE 2.x + esp32 by Espressif 보드 패키지
 - 보드: ESP32 (D1 R32), Arduino Uno (Tinkercad 시뮬레이션)
