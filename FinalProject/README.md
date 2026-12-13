@@ -2,9 +2,12 @@
 
 로봇 자율주행: 고수준 판단 및 저수준 제어 · 최종 프로젝트 · 202135796 양다빈
 
-> 발표 자료: [`docs/final_presentation.pptx`](docs/final_presentation.pptx) (시연 영상 4개 포함) · [`docs/final_presentation.pdf`](docs/final_presentation.pdf) (같은 내용, 영상은 정지 화면)
+> 발표 팀: 202135796 양다빈, 202235006 곽우진 (2인 팀 발표)
+> - 실제 로봇(파트 5): 3-Task 펌웨어 `main.cpp` 작성 양다빈 / USB(UART) 연결·teleop 실물 테스트 곽우진
 >
-> 재생 방법: PowerPoint에서 **F5**로 슬라이드쇼를 시작하면 영상이 있는 장(4·6·10·12번)에 들어갈 때 영상이 **자동으로 재생**된다. 영상을 클릭하면 일시정지/다시 재생, 끝나면 **→ 키**로 다음 장. 수업 PC(리눅스)의 LibreOffice는 넣은 영상을 못 틀 수 있으므로 PowerPoint가 있는 컴퓨터로 발표하고, 안 되면 `docs/videos/`의 mp4를 따로 연다.
+> 발표 자료: [`docs/final_presentation.pptx`](docs/final_presentation.pptx) (시연 영상 5개 포함) · [`docs/final_presentation.pdf`](docs/final_presentation.pdf) (같은 내용, 영상은 정지 화면)
+>
+> 재생 방법: PowerPoint에서 **F5**로 슬라이드쇼를 시작하면 영상이 있는 장(4·7·8·12·13번)에 들어갈 때 영상이 **자동으로 재생**된다. 영상을 클릭하면 일시정지/다시 재생, 끝나면 **→ 키**로 다음 장. 수업 PC(리눅스)의 LibreOffice는 넣은 영상을 못 틀 수 있으므로 PowerPoint가 있는 컴퓨터로 발표하고, 안 되면 `docs/videos/`의 mp4를 따로 연다.
 
 ## 목차
 1. [최종 프로젝트 개요](#1-최종-프로젝트-개요)
@@ -26,7 +29,7 @@
 
 Gazebo에서는 시뮬레이터가 TF·Odometry·LiDAR를 모두 만들어 준다. 실제 PCB 로봇에서는 이 데이터를 **ESP32가 엔코더와 LiDAR로 직접 계산해 ROS 2로 보내야 한다.** 이번 프로젝트는 그 경계를 설계하고, 시뮬레이션에서 튜닝한 Nav2 파이프라인을 실제 로봇에 그대로 올리는 것이 목표다.
 
-핵심 설계는 **시뮬레이션도 실제 로봇과 같은 인터페이스로 돌린 것**이다. Gazebo에서는 `/scan`, `/odom`, `/clock` 토픽만 받고 TF는 받지 않는다. TF는 실제 로봇과 똑같이 `pcb_robot_state_publisher`(URDF)와 `odom_dynamic_tf`(`/odom` → TF)가 만든다. 그래서 narrow_world에서 검증한 `full_navigation.launch.py`와 `nav2_params.yaml`을 수정 없이 실제 로봇에 쓴다. 바뀌는 것은 `/scan`, `/odom`을 Gazebo가 주느냐 ESP32가 주느냐뿐이다.
+핵심 설계는 **시뮬레이션도 실제 로봇과 같은 인터페이스로 돌린 것**이다. Gazebo에서는 `/scan`, `/odom`, `/clock` 토픽만 받고 TF는 받지 않는다. TF는 실제 로봇과 똑같이 `pcb_robot_state_publisher`(URDF)와 `odom_dynamic_tf`(`/odom` → TF)가 만든다. 그래서 narrow_world에서 검증한 `full_navigation.launch.py`와 `nav2_params.yaml`을 수정 없이 실제 로봇에도 쓰도록 했다. 바뀌는 것은 `/scan`, `/odom`을 Gazebo가 주느냐 ESP32가 주느냐뿐이다.
 
 | 파트 | 내용 | 결과물 |
 |---|---|---|
@@ -34,7 +37,7 @@ Gazebo에서는 시뮬레이터가 TF·Odometry·LiDAR를 모두 만들어 준�
 | 2 | `3_lidar` 탈출 기능 장애물 회피 + custom_world 맵핑 | [`2_fsm_escape_oa.png`](docs/images/2_fsm_escape_oa.png), [`2_oa_mapping_custom_world.mp4`](docs/videos/2_oa_mapping_custom_world.mp4), `map/custom_map.*` |
 | 3 | narrow_world 동서남북 4개 방 자율주행 | [`3_narrow_world_nav.mp4`](docs/videos/3_narrow_world_nav.mp4), `config/nav2_params.yaml` |
 | 4 | Behavior Tree 복구 행동 (프로젝트 #2) | [`4_bt_nav_to.png`](docs/images/4_bt_nav_to.png), [`4_bt_recovery.mp4`](docs/videos/4_bt_recovery.mp4), `behavior_trees/nav_to.xml` |
-| 5 | 실제 로봇 맵핑·자율주행, ROS2–MCU 파이프라인 | [`5_ros2_mcu_pipeline.png`](docs/images/5_ros2_mcu_pipeline.png), `firmware/esp32/main/main.cpp`, `map/final_map.*`, `5_real_*.mp4` |
+| 5 | 실제 로봇 맵핑·자율주행, ROS2–MCU 파이프라인 | [`5_ros2_mcu_pipeline.png`](docs/images/5_ros2_mcu_pipeline.png), `firmware/esp32/main/main.cpp`, [`5_real_robot_drive.mp4`](docs/videos/5_real_robot_drive.mp4) (맵핑·자율주행은 시간 부족으로 못 함, 9.3절) |
 
 ### 시스템 구조
 
@@ -76,7 +79,7 @@ source install/setup.bash
 | 파일 | 복사 위치 | 읽는 곳 |
 |---|---|---|
 | `nav_to.xml` | `~/robot_navigation/colcon_ws/behavior_trees/` | `full_navigation.launch.py`의 `bt_xml` 인자 기본값 → `RewrittenYaml`로 `bt_navigator.default_nav_to_pose_bt_xml`을 덮어씀 |
-| `final_map.yaml`, `narrow_map.yaml`, `custom_map.yaml` | `~/robot_navigation/colcon_ws/map/` | `map` 인자 (기본값 `final_map.yaml`) |
+| `narrow_map.yaml`, `custom_map.yaml` (`final_map.yaml`은 실물 맵핑 후 생성) | `~/robot_navigation/colcon_ws/map/` | `map` 인자 (기본값 `final_map.yaml`) |
 | `final_config.rviz` | `~/robot_navigation/colcon_ws/rviz/` | `rviz_config` 인자 |
 
 ### 2.2 실제 로봇 — 펌웨어 빌드·플래시 (수업가이드 65~66번)
@@ -84,14 +87,14 @@ source install/setup.bash
 ```bash
 idfsh
 cd ~/robot_navigation/firmware/esp32
-idf.py set-target esp32          # 처음 한 번: sdkconfig.defaults 로 sdkconfig 생성
-idf.py menuconfig                # micro-ROS Settings → WiFi Configuration → WiFi SSID / Password,
+idf.py menuconfig                # micro-ROS Settings → WiFi Configuration → WiFi Password 입력,
                                  #   micro-ROS Agent IP = 이 PC의 IP (hostname -I)
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-- WLAN interface, Agent Port 8888, FreeRTOS tick 1ms(`CONFIG_FREERTOS_HZ=1000`)는 `sdkconfig.defaults`에 미리 넣어 두었다. menuconfig에서는 Wi-Fi와 Agent IP만 입력하면 된다. 제출 폴더 그대로 복사해 `set-target` → `build`까지 시험했다(9.2절).
+- 제출한 `sdkconfig`에는 수업 장소 Wi-Fi SSID(`Hancom_AI_Lab`), WLAN interface, Agent Port 8888, FreeRTOS tick 1ms(`CONFIG_FREERTOS_HZ=1000`)가 들어 있다. 비밀번호는 지웠으므로(9.5절) menuconfig에서 비밀번호와 Agent IP만 입력하면 된다.
+- `sdkconfig`가 없는 상태에서 처음부터 만들 때는 `idf.py set-target esp32`를 먼저 한다. 이때 `sdkconfig.defaults`의 값이 들어간다. (`sdkconfig`가 있을 때 `set-target`을 하면 새로 만들어지므로 하지 않는다.)
 - 모니터에 `micro-ROS ready (domain 15, time sync ok)`와 2초마다 `odom x=... | lidar pkt=... scans=...`가 나오면 정상이다.
 - Agent가 아직 없으면 `waiting for micro-ROS agent`를 출력하며 기다린다. 리셋 버튼을 누를 필요가 없다.
 
@@ -338,7 +341,7 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
   2. `WaitAndReplan`: 3초 대기 → Global Costmap 초기화 (지나가는 장애물 대응)
   3. `GlobalRelocalization`: 직전 Spin이 성공했을 때만(`IsFreeToRotate`) 파티클을 맵 전체에 퍼뜨리고 2바퀴 회전
 - 초기 방향을 180° 틀리게 준 시나리오에서 원본 0/6 → 수정본 5/8 성공.
-- 이 BT(`behavior_trees/nav_to.xml`)를 최종 프로젝트의 시뮬레이션과 실제 로봇 주행에 그대로 쓴다.
+- 이 BT(`behavior_trees/nav_to.xml`)를 최종 프로젝트의 시뮬레이션과 실제 로봇 주행에 그대로 쓰도록 설정했다.
 - 시연 영상: [`4_bt_recovery.mp4`](docs/videos/4_bt_recovery.mp4) (자세한 설계·실험은 `Project02/README.md`)
 
 ---
@@ -393,12 +396,20 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
 3. **시간 동기화**: Agent와 시계를 맞춰(`rmw_uros_sync_session`) `ROS 시각 = esp_timer + offset`으로 stamp를 찍고, 30초마다 다시 맞춘다.
 4. **연결 감시**: 1초마다 ping, 5번 연속 실패하거나 발행이 40번 연속 실패하면 모터를 멈추고 재부팅해 다시 접속한다.
 
-**빌드 확인**: ESP-IDF v5.5.5 + `micro_ros_espidf_component` 24.0.0으로 `idf.py build`를 통과했다(경고 없음; 앱 0xdde40 B, 1MB 파티션의 13% 남음). 처음 빌드에서 두 가지를 고쳤다.
+**빌드 확인**: ESP-IDF v5.5.5 + `micro_ros_espidf_component` 24.0.0으로 `idf.py build`를 통과했다(경고 없음; 앱 0xdddf0 B, 1MB 파티션의 13% 남음). 처음 빌드에서 두 가지를 고쳤다.
 - `rmw_uros_set_publisher_session_timeout()`은 rmw 계층 핸들을 받는다. 그래서 `rcl_publisher_get_rmw_handle(&publisher)`로 꺼내서 넘긴다(rcl publisher를 그대로 넘기면 컴파일 에러).
 - `rclc_timer_init_default()`는 Jazzy에서 deprecated다. `rclc_timer_init_default2(..., autostart=true)`로 바꿨다.
 
-### 9.3 맵핑과 자율주행 (실제 로봇)
-(수업 시간에 촬영 후 추가: `final_map` 이미지, 영상 `5_real_mapping.mp4`, `5_real_navigation.mp4`, 결과 분석)
+### 9.3 실제 로봇 결과
+펌웨어(`main.cpp`)는 9.1~9.2절 설계대로 완성해서 빌드까지 확인했다. 하지만 수업 시간이 부족해서 이 펌웨어를 실제 로봇에 올려 맵핑과 자율주행을 하는 파트 5는 하지 못했다.
+
+| 단계 | 결과 | 내용 |
+|---|---|---|
+| teleop 실물 주행 | 성공 | USB(UART) 연결로 `teleop_twist_keyboard` 4바퀴 구동, LiDAR 회전 확인 |
+| 맵핑(`final_map`)·자율주행 | 못 함 | 시간 부족 |
+
+- 영상: [`5_real_robot_drive.mp4`](docs/videos/5_real_robot_drive.mp4) (teleop 주행, 2배속)
+- 남은 과제: 이 펌웨어를 플래시하고 9.4절 순서로 보정 → `slam:=True`로 맵핑(`final_map`) → 그 지도에서 Nav2 자율주행
 
 ### 9.4 하드웨어 보정 절차
 실제 로봇마다 다를 수 있는 값은 `main.cpp` 위쪽 설정값에 모아 두었다.
@@ -413,7 +424,7 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
 | 6 | 느린 속도(0.05m/s)에서 안 움직이면 PWM_MIN을 올림 | `PWM_MIN`, `PWM_PER_MPS` |
 
 ### 9.5 Wi-Fi 정보 주의
-`sdkconfig`에는 menuconfig에서 입력한 Wi-Fi SSID·비밀번호가 평문으로 들어간다. 제출용 `sdkconfig`는 비밀번호를 지운 뒤 올린다.
+`sdkconfig`에는 menuconfig에서 입력한 Wi-Fi SSID·비밀번호가 평문으로 들어간다. 그래서 제출한 `sdkconfig`는 SSID만 남기고 비밀번호(`CONFIG_ESP_WIFI_PASSWORD`)는 비워 두었다. Agent IP는 기본값(192.168.1.100)이라 플래시 전에 PC IP로 바꿔야 한다.
 
 ---
 
@@ -422,13 +433,13 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
 ```text
 FinalProject/
 ├── docs/images, docs/videos       # 그림·영상 (파일명 앞 숫자 = 파트 번호)
-├── docs/final_presentation.pptx   # 발표 자료 16장 (파트 1~4 시연 영상 포함)
+├── docs/final_presentation.pptx   # 발표 자료 14장 (시연 영상 5개 포함)
 ├── docs/final_presentation.pdf    # 같은 내용 PDF
 ├── robot_navigation/
 │   ├── colcon_ws/
 │   │   ├── src/final_project/      # ROS 2 패키지
 │   │   ├── behavior_trees/nav_to.xml
-│   │   ├── map/                    # custom_map, narrow_map, final_map
+│   │   ├── map/                    # custom_map, narrow_map (final_map은 실물 맵핑 후 생성)
 │   │   ├── rviz/final_config.rviz
 │   │   └── sim/                    # 시뮬레이션 재현용 (설치 안 함)
 │   ├── firmware/esp32/             # ESP-IDF + micro-ROS 펌웨어
@@ -456,7 +467,7 @@ FinalProject/
 | `main/idf_component.yml`, `dependencies.lock` | micro-ROS component 24.0.0 |
 | `main/esp32_serial_transport.*` | 수업가이드 제공 (UART transport, Wi-Fi 사용 시 미사용) |
 | `sdkconfig.defaults` | `set-target` 때 들어가는 기본값: XRCE-DDS, WLAN interface, Agent Port 8888, `CONFIG_FREERTOS_HZ=1000` (Wi-Fi·IP는 넣지 않음) |
-| `sdkconfig` | `idf.py set-target esp32` + menuconfig로 생성 (9.5절 주의) |
+| `sdkconfig` | `set-target` + menuconfig로 생성. SSID `Hancom_AI_Lab`, 비밀번호는 비움 (9.5절) |
 
 ---
 
@@ -468,7 +479,7 @@ FinalProject/
 | [`2_oa_mapping_custom_world.mp4`](docs/videos/2_oa_mapping_custom_world.mp4) | simple_yaw_escape_oa로 custom_world 맵핑 |
 | [`3_narrow_world_nav.mp4`](docs/videos/3_narrow_world_nav.mp4) | narrow_world 북→동→남→서→원점 자율주행 (빨리감기) |
 | [`4_bt_recovery.mp4`](docs/videos/4_bt_recovery.mp4) | 초기 방향 180° 오류에서 BT 복구 |
-| `5_real_mapping.mp4`, `5_real_navigation.mp4` | 실제 로봇 맵핑·자율주행 (수업 시간 촬영) |
+| [`5_real_robot_drive.mp4`](docs/videos/5_real_robot_drive.mp4) | 실제 PCB 로봇 teleop 주행 (맵핑·자율주행은 시간 부족으로 못 함, 9.3절) |
 
 ---
 

@@ -1,6 +1,6 @@
 # Robotics-202135796
 
-가천대학교 **로봇 자율주행: High-Level 의사결정과 Low-Level 제어** 실습 저장소
+가천대학교 **로봇 자율주행: 고수준 판단 및 저수준 제어** 실습 저장소
 
 - 이름: 양다빈
 - 학번: 202135796
@@ -24,6 +24,8 @@
 | 프로젝트 | 폴더 | 주제 | 플랫폼 |
 |---|---|---|---|
 | Project #1 | [`Project01`](./Project01) | LiDAR 기반 장애물 회피 주행 (실제 로봇, 주행 영상 포함) | ESP32 (Arduino) |
+| Project #2 | [`Project02`](./Project02) | Behavior Tree 복구 행동 설계 (`nav_to.xml`, Groot2, 시연 영상 포함) | ROS2 Jazzy / Gazebo / Nav2 |
+| 최종 프로젝트 | [`FinalProject`](./FinalProject) | 시뮬레이션 자율주행 통합 + PCB 로봇 ESP32 micro-ROS 펌웨어 (발표 자료 PDF 포함) | ROS2 Jazzy / Nav2 / ESP-IDF |
 
 ## 저장소 구조
 
@@ -51,10 +53,20 @@ Robotics-202135796/
 │   ├── 10_costmap/        # nav2 bringup + nav2_params.yaml 튜닝
 │   ├── *.rviz             # Global / Local Costmap RViz 설정
 │   └── dijkstra_astar.py  # Dijkstra / A* 비교
-└── Project01/         # 실제 로봇 장애물 회피 주행
-    ├── DriveCode/     # ESP32 주행 코드 (DriveCode.ino)
-    ├── DriveVideo.mp4 # 주행 영상
-    └── algorithm.png  # 알고리즘 의사코드
+├── Project01/         # 실제 로봇 장애물 회피 주행
+│   ├── DriveCode/     # ESP32 주행 코드 (DriveCode.ino)
+│   ├── DriveVideo.mp4 # 주행 영상
+│   └── algorithm.png  # 알고리즘 의사코드
+├── Project02/         # Behavior Tree 복구 행동
+│   ├── 11_bt/         # BT 패키지 (behavior_trees/edit/nav_to.xml, nav2_params.yaml, launch)
+│   ├── bt_screenshot.png
+│   └── demo.mp4       # 시연 영상
+└── FinalProject/      # 최종 프로젝트
+    ├── docs/          # 발표 자료 (pdf, pptx), 이미지, 시연 영상 5개
+    └── robot_navigation/
+        ├── colcon_ws/ # final_project 패키지, BT, 지도, RViz 설정
+        ├── firmware/  # ESP32 micro-ROS 펌웨어 (main.cpp)
+        └── scripts/   # arduino-ide, groot2, idfsh
 ```
 
 각 폴더의 README에 이론적 배경, 핵심 기술, 실험 과정, 결과 분석, 실행 방법을 정리했습니다.
@@ -63,6 +75,7 @@ Robotics-202135796/
 
 - Ubuntu 24.04, ROS2 Jazzy
 - Gazebo + TurtleBot3 (burger), RViz2
-- slam_toolbox, Nav2 (nav2_bringup), robot_localization
+- slam_toolbox, Nav2 (nav2_bringup), robot_localization, Groot2
 - Arduino IDE 2.x + esp32 by Espressif 보드 패키지
+- ESP-IDF v5.5.5 + micro-ROS (최종 프로젝트 펌웨어)
 - 보드: ESP32 (D1 R32), Arduino Uno (Tinkercad 시뮬레이션)

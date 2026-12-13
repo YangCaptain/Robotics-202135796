@@ -28,32 +28,20 @@
 #include <rmw_microros/rmw_microros.h>
 
 #if !defined(CONFIG_MICRO_ROS_AGENT_IP)
-#error "menuconfig: micro-ROS network interface 를 WLAN interface 로 설정해야 한다"
+#error "menuconfig에서 micro-ROS network interface를 WLAN으로 바꿔야 함"
 #endif
 
-/*
- * PCB 로봇 ESP32 펌웨어 (micro-ROS, Wi-Fi UDP)
- *
- *   control_task   (우선순위 7, core 1, 50 Hz)
- *       엔코더(PCNT) 4개 읽기 -> 바퀴 속도 -> 오도메트리 적분 -> 좌/우 속도 PI 제어 -> 모터 PWM
- *   lidar_task     (우선순위 6, core 1, UART 수신 대기)
- *       LD06 패킷 수신 -> CRC 검사 -> 각도별 거리 360개 채우기 -> 한 바퀴마다 스캔 완성
- *   micro_ros_task (우선순위 5, core 0)
- *       Agent 연결, 시간 동기화, /cmd_vel 구독, /odom 20 Hz 발행, /scan 발행(한 바퀴마다)
- *
- * 세 task 는 아래 shared 데이터(spinlock 보호)로만 값을 주고받는다.
- *   control_task  --(g_odom)-->  micro_ros_task  --(g_cmd)-->  control_task
- *   lidar_task    --(g_scan)-->  micro_ros_task
- */
+// PCB 로봇 펌웨어 (micro-ROS, Wi-Fi UDP)
+// control_task  : 엔코더 -> odom 계산 -> 속도 제어 -> 모터 PWM (50 Hz)
+// lidar_task    : LD06 패킷 읽어서 360개 거리 배열 만들기
+// micro_ros_task: /cmd_vel 구독, /odom, /scan 발행
+// task끼리는 g_odom, g_cmd, g_scan 으로만 값을 주고받음 (spinlock)
 
 
 namespace
 {
 
-// ===================================================================================
-// 하드웨어 핀 (수업가이드 G. PCB–ESP32 GPIO 구성)
-// ===================================================================================
-
+// 핀 번호 (수업가이드 G)
 #define FR_IN1 26
 #define FR_IN2 25
 #define FL_IN1 19
@@ -75,62 +63,56 @@ namespace
 #define LIDAR_RX 16
 
 
-// ===================================================================================
-// 설정값 (로봇마다 다를 수 있는 값은 수업 시간에 확인 후 수정)
-// ===================================================================================
-
 constexpr char TAG[] = "pcb_robot";
 constexpr size_t ROS_DOMAIN_ID = 15;
 
-// 로봇 치수 (수업가이드 H, pcb_robot.urdf)
-constexpr float WHEEL_RADIUS = 0.0325f;       // R = 3.25 cm
-constexpr float WHEEL_SEPARATION = 0.145f;    // L = 14.5 cm
-// 4륜 스키드 스티어는 회전 시 바퀴가 미끄러져 실제 회전량이 L 로 계산한 값보다 작다.
-// 제자리 360도 회전 시험으로 보정한다 (엔코더 yaw / 실제 yaw 비율).
+
+// 로봇 크기 (수업가이드 H)
+constexpr float WHEEL_RADIUS = 0.0325f;
+constexpr float WHEEL_SEPARATION = 0.145f;
+// 4륜이라 돌 때 바퀴가 미끄러짐 -> 제자리 360도 돌려보고 보정
 constexpr float TRACK_SCALE = 1.0f;
 constexpr float EFFECTIVE_SEPARATION = WHEEL_SEPARATION * TRACK_SCALE;
 
-// 엔코더 (encoder_check 샘플: 1회전 2083 pulse, A/B 상승/하강 에지를 모두 세는 4체배)
+// 엔코더 1바퀴 2083 pulse (encoder_check), A/B 양쪽 에지 다 세서 x4
 constexpr int PULSE_PER_REV = 2083;
 constexpr int COUNT_PER_REV = PULSE_PER_REV * 4;
 constexpr float METERS_PER_COUNT =
     2.0f * static_cast<float>(M_PI) * WHEEL_RADIUS / static_cast<float>(COUNT_PER_REV);
 
-// 바퀴 순서
 enum Wheel { FL = 0, FR = 1, RL = 2, RR = 3, WHEEL_COUNT = 4 };
 
-// 로봇이 앞으로 갈 때 count 가 증가하도록 맞추는 부호 (손으로 밀어서 확인)
-// 좌/우 모터가 거울 대칭으로 달려 있어 한쪽은 반대로 센다
+// 앞으로 밀었을 때 count가 +가 되도록 (오른쪽은 반대로 달려 있음)
 constexpr int ENCODER_SIGN[WHEEL_COUNT] = {+1, -1, +1, -1};
 
-// 모터 (motor_teleop 샘플과 같은 방향: speed > 0 이면 IN1 에 PWM)
+// speed > 0 이면 IN1에 PWM (motor_teleop이랑 같게)
 constexpr int MOTOR_SIGN[WHEEL_COUNT] = {+1, +1, +1, +1};
 
 // 속도 제어
 constexpr int CONTROL_PERIOD_MS = 20;          // 50 Hz
-constexpr int64_t CMD_TIMEOUT_US = 500000;     // 0.5초 동안 cmd_vel 이 없으면 정지
-constexpr float MAX_LINEAR = 0.30f;            // m/s
-constexpr float MAX_ANGULAR = 2.00f;           // rad/s
-constexpr int PWM_MAX = 230;                   // 0 ~ 255
-constexpr int PWM_MIN = 45;                    // 바퀴가 돌기 시작하는 최소 PWM (데드밴드)
-constexpr float PWM_PER_MPS = 500.0f;          // 피드포워드: 1 m/s 당 PWM
-constexpr bool USE_SPEED_PI = true;            // false 면 피드포워드만 (motor_teleop 방식)
-constexpr float SPEED_KP = 300.0f;             // PWM / (m/s)
-constexpr float SPEED_KI = 1500.0f;            // PWM / m
-constexpr float SPEED_I_LIMIT = 0.05f;         // 적분값 제한 (anti-windup)
+constexpr int64_t CMD_TIMEOUT_US = 500000;     // cmd_vel 0.5초 안 오면 정지
+constexpr float MAX_LINEAR = 0.30f;
+constexpr float MAX_ANGULAR = 2.00f;
+constexpr int PWM_MAX = 230;
+constexpr int PWM_MIN = 45;                    // 이것보다 작으면 바퀴가 안 돎
+constexpr float PWM_PER_MPS = 500.0f;
+constexpr bool USE_SPEED_PI = true;            // false면 motor_teleop처럼 PWM만
+constexpr float SPEED_KP = 300.0f;
+constexpr float SPEED_KI = 1500.0f;
+constexpr float SPEED_I_LIMIT = 0.05f;
 
-// LiDAR (LD06 계열: 230400 baud, 0x54 0x2C 헤더, 47바이트 패킷)
+// LiDAR (LD06, 230400, 패킷 47바이트)
 constexpr uart_port_t LIDAR_UART = UART_NUM_2;
 constexpr int LIDAR_BAUD = 230400;
 constexpr int LIDAR_PACKET_SIZE = 47;
 constexpr bool LIDAR_CHECK_CRC = true;
-// lidar_check 샘플 기준 라이다 각도: Front = 180, Left = 90, Right = 270, Back = 0 (시계 방향 증가)
+// lidar_check 기준 앞 = 180도, 왼쪽 = 90도 (시계 방향)
 constexpr float LIDAR_FRONT_DEG = 180.0f;
-constexpr int SCAN_SIZE = 360;                 // 1도 간격
-constexpr float SCAN_RANGE_MIN = 0.12f;        // m, 이보다 가까운 값은 로봇 자신으로 보고 버림
-constexpr float SCAN_RANGE_MAX = 12.0f;        // m
+constexpr int SCAN_SIZE = 360;
+constexpr float SCAN_RANGE_MIN = 0.12f;        // 너무 가까운 건 로봇 몸체라서 버림
+constexpr float SCAN_RANGE_MAX = 12.0f;
 
-// Task 우선순위 / 코어 / 스택
+// task 설정
 constexpr UBaseType_t CONTROL_TASK_PRIO = 7;
 constexpr UBaseType_t LIDAR_TASK_PRIO = 6;
 constexpr BaseType_t CONTROL_TASK_CORE = 1;
@@ -139,7 +121,6 @@ constexpr BaseType_t MICRO_ROS_TASK_CORE = 0;
 constexpr uint32_t CONTROL_TASK_STACK = 4096;
 constexpr uint32_t LIDAR_TASK_STACK = 4096;
 
-// micro-ROS 발행 주기 / 연결 감시
 constexpr unsigned int ODOM_PERIOD_MS = 50;    // 20 Hz
 constexpr int64_t PING_PERIOD_US = 1000000;
 constexpr int64_t TIME_SYNC_PERIOD_US = 30000000;
@@ -147,11 +128,7 @@ constexpr int MAX_PING_FAILS = 5;
 constexpr int MAX_PUBLISH_FAILS = 40;
 
 
-// ===================================================================================
-// Task 간 공유 데이터
-// ===================================================================================
-
-// control_task -> micro_ros_task
+// task끼리 공유하는 값
 struct OdomState {
     double x = 0.0;
     double y = 0.0;
@@ -161,7 +138,6 @@ struct OdomState {
     int64_t stamp_us = 0;
 };
 
-// micro_ros_task(/cmd_vel 콜백) -> control_task
 struct CmdState {
     float v = 0.0f;
     float w = 0.0f;
@@ -173,22 +149,17 @@ CmdState g_cmd;
 portMUX_TYPE g_odom_mux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE g_cmd_mux = portMUX_INITIALIZER_UNLOCKED;
 
-// lidar_task -> micro_ros_task (완성된 스캔 1개)
 float g_scan_ranges[SCAN_SIZE];
 int64_t g_scan_stamp_us = 0;
 float g_scan_time = 0.1f;
 bool g_scan_ready = false;
 portMUX_TYPE g_scan_mux = portMUX_INITIALIZER_UNLOCKED;
 
-// 상태 로그용 카운터
+// 로그 확인용
 volatile uint32_t g_lidar_packets = 0;
 volatile uint32_t g_lidar_crc_errors = 0;
 volatile uint32_t g_scans_completed = 0;
 
-
-// ===================================================================================
-// micro-ROS 객체
-// ===================================================================================
 
 rcl_publisher_t scan_publisher;
 rcl_publisher_t odom_publisher;
@@ -198,23 +169,17 @@ sensor_msgs__msg__LaserScan scan_message;
 nav_msgs__msg__Odometry odom_message;
 geometry_msgs__msg__Twist cmd_vel_message;
 
-// 메시지 문자열/배열 필드가 가리킬 고정 메모리 (micro-ROS 는 동적 할당을 피한다)
 char scan_frame_id[] = "base_scan";
 char odom_frame_id[] = "odom";
 char base_frame_id[] = "base_footprint";
 float scan_ranges_buffer[SCAN_SIZE];
 
-// 시간 동기화: ROS 시간(ns) = esp_timer 시간(us) * 1000 + epoch_offset_ns
+// ROS 시간(ns) = esp_timer(us) * 1000 + epoch_offset_ns
 int64_t epoch_offset_ns = 0;
 int publish_fail_streak = 0;
 
 
-/**
- * @brief rcl/rclc 함수의 반환값을 검사하는 치명적 오류 처리 매크로.
- *
- * 초기화에 실패하면 Agent 와의 연결이 정상이 아니므로 ESP32 를 재시작해
- * 처음부터 다시 접속을 시도한다. (샘플은 task 만 종료해 리셋 버튼이 필요했다)
- */
+// 샘플은 실패하면 task만 끝나서 리셋 버튼을 눌러야 했음 -> 재부팅으로 바꿈
 #define RCCHECK(fn)                                                  \
     do {                                                             \
         rcl_ret_t rc = (fn);                                         \
@@ -225,29 +190,18 @@ int publish_fail_streak = 0;
     } while (0)
 
 
-// ===================================================================================
-// 공통 함수
-// ===================================================================================
-
-float clampf(float value, float low, float high)
-{
+float clampf(float value, float low, float high) {
     return value < low ? low : (value > high ? high : value);
 }
 
 
-double normalize_angle(double angle)
-{
+double normalize_angle(double angle) {
     return std::atan2(std::sin(angle), std::cos(angle));
 }
 
 
-/**
- * @brief 모터를 멈추도록 명령을 0으로 만들고 ESP32 를 재시작한다.
- *
- * control_task 가 다음 주기(20ms)에 0 명령을 보고 PWM 을 끈 뒤 재시작된다.
- */
-[[noreturn]] void restart_robot()
-{
+// 모터 멈추고 재부팅
+void restart_robot() {
     portENTER_CRITICAL(&g_cmd_mux);
     g_cmd.v = 0.0f;
     g_cmd.w = 0.0f;
@@ -259,10 +213,7 @@ double normalize_angle(double angle)
 }
 
 
-// ===================================================================================
-// 모터 (LEDC PWM) — motor_teleop 샘플 구조
-// ===================================================================================
-
+// 모터 (motor_teleop 샘플 참고)
 constexpr ledc_mode_t MOTOR_LEDC_MODE = LEDC_LOW_SPEED_MODE;
 constexpr ledc_timer_t MOTOR_LEDC_TIMER = LEDC_TIMER_0;
 
@@ -281,20 +232,14 @@ const MotorPins MOTORS[WHEEL_COUNT] = {
 };
 
 
-void set_pwm(ledc_channel_t channel, uint32_t duty)
-{
+void set_pwm(ledc_channel_t channel, uint32_t duty) {
     ESP_ERROR_CHECK(ledc_set_duty(MOTOR_LEDC_MODE, channel, duty));
     ESP_ERROR_CHECK(ledc_update_duty(MOTOR_LEDC_MODE, channel));
 }
 
 
-/**
- * @brief 바퀴 하나에 부호 있는 PWM(-255 ~ 255)을 적용한다.
- *
- * 양수면 IN1 에, 음수면 IN2 에 PWM 을 주고 반대쪽은 0 으로 둔다.
- */
-void set_wheel(int wheel, int pwm)
-{
+// pwm: -255 ~ 255
+void set_wheel(int wheel, int pwm) {
     pwm *= MOTOR_SIGN[wheel];
     pwm = pwm > 255 ? 255 : (pwm < -255 ? -255 : pwm);
 
@@ -312,8 +257,7 @@ void set_wheel(int wheel, int pwm)
 }
 
 
-void drive(int left_pwm, int right_pwm)
-{
+void drive(int left_pwm, int right_pwm) {
     set_wheel(FL, left_pwm);
     set_wheel(RL, left_pwm);
     set_wheel(FR, right_pwm);
@@ -321,12 +265,11 @@ void drive(int left_pwm, int right_pwm)
 }
 
 
-void motor_init()
-{
+void motor_init() {
     ledc_timer_config_t timer_config = {};
     timer_config.speed_mode = MOTOR_LEDC_MODE;
     timer_config.timer_num = MOTOR_LEDC_TIMER;
-    timer_config.duty_resolution = LEDC_TIMER_8_BIT;  // duty 0 ~ 255
+    timer_config.duty_resolution = LEDC_TIMER_8_BIT;
     timer_config.freq_hz = 5000;
     timer_config.clk_cfg = LEDC_AUTO_CLK;
     ESP_ERROR_CHECK(ledc_timer_config(&timer_config));
@@ -350,17 +293,9 @@ void motor_init()
 }
 
 
-// ===================================================================================
-// 엔코더 (PCNT 하드웨어 카운터)
-// ===================================================================================
-
-/*
- * encoder_check 샘플은 GPIO 인터럽트로 A/B 상 변화를 하나씩 셌다.
- * 바퀴 4개 x 2상 x 양 에지를 인터럽트로 세면 0.3 m/s 에서 초당 약 5만 번 인터럽트가 걸려
- * Wi-Fi 와 LiDAR UART 처리에 지연을 줄 수 있으므로, ESP32 에 내장된 PCNT(Pulse Counter)로
- * 같은 4체배 디코딩을 하드웨어에서 수행한다. CPU 는 주기마다 누적값만 읽는다.
- */
-
+// 엔코더
+// encoder_check 샘플처럼 GPIO 인터럽트로 세면 바퀴 4개라 인터럽트가 너무 많이 걸림
+// (0.3 m/s에서 초당 5만 번 정도) -> ESP32 PCNT로 하드웨어에서 셈
 struct EncoderPins {
     int a;
     int b;
@@ -376,25 +311,18 @@ const EncoderPins ENCODERS[WHEEL_COUNT] = {
 pcnt_unit_handle_t encoder_units[WHEEL_COUNT];
 
 
-/**
- * @brief 바퀴 하나의 A/B 상을 PCNT 유닛 하나에 연결해 4체배 쿼드러처 카운터로 설정한다.
- *
- * 채널 A: A상 에지를 세고 B상 레벨로 방향 판단
- * 채널 B: B상 에지를 세고 A상 레벨로 방향 판단
- * -> A/B 상승/하강 에지 4개를 모두 세므로 encoder_check 의 transition table 과 같은 결과
- */
-void encoder_init_one(int wheel)
-{
+// 채널 2개로 A, B 에지를 다 셈 (x4)
+void encoder_init_one(int wheel) {
     constexpr int LIMIT = 30000;
 
     pcnt_unit_config_t unit_config = {};
     unit_config.low_limit = -LIMIT;
     unit_config.high_limit = LIMIT;
-    unit_config.flags.accum_count = 1;  // 16비트 한계를 넘으면 소프트웨어로 누적
+    unit_config.flags.accum_count = 1;  // 16비트 넘어가도 계속 누적
     ESP_ERROR_CHECK(pcnt_new_unit(&unit_config, &encoder_units[wheel]));
 
     pcnt_glitch_filter_config_t filter_config = {};
-    filter_config.max_glitch_ns = 1000;  // 1us 보다 짧은 노이즈 무시
+    filter_config.max_glitch_ns = 1000;
     ESP_ERROR_CHECK(pcnt_unit_set_glitch_filter(encoder_units[wheel], &filter_config));
 
     pcnt_chan_config_t chan_a_config = {};
@@ -418,7 +346,7 @@ void encoder_init_one(int wheel)
     ESP_ERROR_CHECK(pcnt_channel_set_level_action(
         chan_b, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE));
 
-    // accum_count 가 동작하려면 한계값에 watch point 가 있어야 한다
+    // accum_count 쓰려면 watch point 필요
     ESP_ERROR_CHECK(pcnt_unit_add_watch_point(encoder_units[wheel], LIMIT));
     ESP_ERROR_CHECK(pcnt_unit_add_watch_point(encoder_units[wheel], -LIMIT));
 
@@ -428,29 +356,20 @@ void encoder_init_one(int wheel)
 }
 
 
-int read_encoder(int wheel)
-{
+int read_encoder(int wheel) {
     int count = 0;
     pcnt_unit_get_count(encoder_units[wheel], &count);
     return count * ENCODER_SIGN[wheel];
 }
 
 
-// ===================================================================================
-// control_task: 엔코더 -> 오도메트리 -> 속도 제어 -> PWM
-// ===================================================================================
-
+// 왼쪽/오른쪽 속도 제어
+// PWM = 목표 속도 비례값 + 최소 PWM + PI
 struct SideController {
     float integral = 0.0f;
 
-    /**
-     * @brief 한쪽(좌 또는 우) 바퀴들의 목표 속도와 측정 속도로 PWM 을 계산한다.
-     *
-     * PWM = 피드포워드(목표 속도에 비례 + 데드밴드 보상) + PI(속도 오차)
-     * 목표가 0 이면 적분값을 비우고 바로 0 을 낸다 (정지 시 떨림 방지).
-     */
-    int update(float target, float measured, float dt)
-    {
+    int update(float target, float measured, float dt) {
+        // 멈출 때는 적분값 비우고 바로 0 (안 그러면 떨림)
         if (std::fabs(target) < 0.005f) {
             integral = 0.0f;
             return 0;
@@ -464,7 +383,7 @@ struct SideController {
             pwm += SPEED_KP * error + SPEED_KI * integral;
         }
 
-        // 목표와 반대 방향으로는 구동하지 않는다 (감속은 PWM 을 줄여서)
+        // 반대 방향으로는 안 돌림
         if (pwm * target < 0.0f) {
             pwm = 0.0f;
         }
@@ -473,16 +392,10 @@ struct SideController {
 };
 
 
-/**
- * @brief 50 Hz 로 엔코더를 읽어 오도메트리를 계산하고 모터 속도를 제어하는 FreeRTOS task.
- *
- * 가장 높은 우선순위로 정확한 주기(vTaskDelayUntil)를 지킨다.
- * 속도 = 거리 / 시간 이므로 주기가 흔들리면 속도와 오도메트리가 바로 틀어지기 때문이다.
- * 통신(micro_ros_task)이 Wi-Fi 지연으로 멈춰도 이 task 는 계속 돌며,
- * cmd_vel 이 0.5초 이상 끊기면 스스로 모터를 멈춘다.
- */
-void control_task(void *argument)
-{
+// 제어 task (우선순위 제일 높음)
+// 주기가 흔들리면 속도 계산이 틀어져서 vTaskDelayUntil로 20ms 맞춤
+// 통신이 멈춰도 cmd_vel 0.5초 안 오면 여기서 알아서 정지
+void control_task(void *argument) {
     (void)argument;
 
     for (int i = 0; i < WHEEL_COUNT; ++i) {
@@ -516,7 +429,7 @@ void control_task(void *argument)
             continue;
         }
 
-        // 1. 바퀴별 이동 거리
+        // 바퀴마다 이동 거리
         float distance[WHEEL_COUNT];
         for (int i = 0; i < WHEEL_COUNT; ++i) {
             const int count = read_encoder(i);
@@ -524,11 +437,11 @@ void control_task(void *argument)
             last_count[i] = count;
         }
 
-        // 2. 좌/우 평균 (앞뒤 바퀴가 같은 쪽을 구동)
+        // 앞뒤 바퀴 평균
         const float d_left = 0.5f * (distance[FL] + distance[RL]);
         const float d_right = 0.5f * (distance[FR] + distance[RR]);
 
-        // 3. 차동 구동 오도메트리 (중간 각도로 적분)
+        // odom 적분
         const double d_center = 0.5 * (d_left + d_right);
         const double d_yaw = (d_right - d_left) / EFFECTIVE_SEPARATION;
         x += d_center * std::cos(yaw + 0.5 * d_yaw);
@@ -544,7 +457,6 @@ void control_task(void *argument)
         g_odom.stamp_us = now_us;
         portEXIT_CRITICAL(&g_odom_mux);
 
-        // 4. 최신 cmd_vel (끊겼으면 정지)
         CmdState cmd;
         portENTER_CRITICAL(&g_cmd_mux);
         cmd = g_cmd;
@@ -555,7 +467,7 @@ void control_task(void *argument)
             cmd.w = 0.0f;
         }
 
-        // 5. (v, w) -> 좌/우 목표 속도 -> PWM
+        // (v, w) -> 왼쪽/오른쪽 목표 속도
         const float target_left = cmd.v - cmd.w * EFFECTIVE_SEPARATION * 0.5f;
         const float target_right = cmd.v + cmd.w * EFFECTIVE_SEPARATION * 0.5f;
 
@@ -567,27 +479,17 @@ void control_task(void *argument)
 }
 
 
-// ===================================================================================
-// lidar_task: LD06 패킷 -> 360개 거리 배열
-// ===================================================================================
-
+// LiDAR
 uint8_t packet[LIDAR_PACKET_SIZE];
 
 
-uint16_t read_uint16(uint8_t low, uint8_t high)
-{
+uint16_t read_uint16(uint8_t low, uint8_t high) {
     return static_cast<uint16_t>(low | (static_cast<uint16_t>(high) << 8));
 }
 
 
-/**
- * @brief LD06 패킷의 CRC8 (다항식 0x4D) 을 계산한다.
- *
- * 패킷 앞 46바이트로 계산한 값이 마지막 바이트와 같아야 정상 패킷이다.
- * Wi-Fi 등 노이즈로 깨진 패킷이 엉뚱한 거리(벽이 없는 곳의 점)로 들어가는 것을 막는다.
- */
-uint8_t crc8(const uint8_t *data, int length)
-{
+// LD06 CRC8 (0x4D), 깨진 패킷 거르기용
+uint8_t crc8(const uint8_t *data, int length) {
     uint8_t crc = 0;
     for (int i = 0; i < length; ++i) {
         crc ^= data[i];
@@ -600,8 +502,7 @@ uint8_t crc8(const uint8_t *data, int length)
 }
 
 
-void lidar_uart_init()
-{
+void lidar_uart_init() {
     uart_config_t config = {};
     config.baud_rate = LIDAR_BAUD;
     config.data_bits = UART_DATA_8_BITS;
@@ -610,7 +511,6 @@ void lidar_uart_init()
     config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     config.source_clk = UART_SCLK_DEFAULT;
 
-    // 230400 baud = 약 23 KB/s, 4 KB 버퍼면 약 170 ms 분량을 보관
     ESP_ERROR_CHECK(uart_driver_install(LIDAR_UART, 4096, 0, 0, nullptr, 0));
     ESP_ERROR_CHECK(uart_param_config(LIDAR_UART, &config));
     ESP_ERROR_CHECK(uart_set_pin(
@@ -618,8 +518,7 @@ void lidar_uart_init()
 }
 
 
-bool read_exact(uint8_t *buffer, size_t length)
-{
+bool read_exact(uint8_t *buffer, size_t length) {
     size_t received = 0;
     while (received < length) {
         const int count = uart_read_bytes(
@@ -633,14 +532,9 @@ bool read_exact(uint8_t *buffer, size_t length)
 }
 
 
-/**
- * @brief 0x54, 0x2C 헤더를 찾은 뒤 나머지 45바이트를 읽어 패킷 하나를 완성한다.
- *
- * uart_read_bytes 는 데이터가 올 때까지 task 를 block 시키므로
- * 데이터를 기다리는 동안 CPU 는 다른 task 에 양보된다.
- */
-bool read_lidar_packet()
-{
+// 헤더 0x54 0x2C 찾고 나머지 45바이트 읽기
+// uart_read_bytes가 기다리는 동안은 다른 task가 돎
+bool read_lidar_packet() {
     uint8_t value = 0;
     while (true) {
         if (!read_exact(&value, 1)) {
@@ -662,14 +556,9 @@ bool read_lidar_packet()
 }
 
 
-/**
- * @brief 라이다 각도(시계 방향, 0도 = 로봇 뒤)를 ROS 스캔 인덱스(반시계 방향, 0 = 로봇 앞)로 바꾼다.
- *
- * ROS 각도 = 정면 각도 - 라이다 각도
- *   라이다 180 (앞) -> 0,  라이다 90 (왼쪽) -> 90,  라이다 270 (오른쪽) -> -90 = 270
- */
-int lidar_angle_to_index(float lidar_deg)
-{
+// 라이다 각도(시계 방향, 180 = 앞) -> ROS 인덱스(반시계, 0 = 앞)
+// 180 -> 0, 90 -> 90, 270 -> 270
+int lidar_angle_to_index(float lidar_deg) {
     float ros_deg = LIDAR_FRONT_DEG - lidar_deg;
     while (ros_deg < 0.0f) {
         ros_deg += 360.0f;
@@ -682,15 +571,10 @@ int lidar_angle_to_index(float lidar_deg)
 }
 
 
-/**
- * @brief LD06 를 계속 읽어 한 바퀴마다 360개 거리 배열(LaserScan ranges)을 만드는 FreeRTOS task.
- *
- * 패킷 하나에는 12개 측정점이 있고, 1도 칸 하나에 점이 여러 개 들어오면 가장 가까운 값을 쓴다.
- * 측정되지 않은 칸은 +inf (REP-117: 반사 없음) 로 둔다.
- * 라이다 각도가 360 -> 0 으로 넘어가면 한 바퀴 완료로 보고 공유 버퍼로 복사한다.
- */
-void lidar_task(void *argument)
-{
+// 라이다 task
+// 패킷 하나에 점 12개, 같은 칸에 여러 개 들어오면 가까운 값
+// 안 들어온 칸은 inf, 각도가 360 -> 0 으로 넘어가면 한 바퀴 끝
+void lidar_task(void *argument) {
     (void)argument;
 
     lidar_uart_init();
@@ -716,7 +600,7 @@ void lidar_task(void *argument)
         }
         g_lidar_packets = g_lidar_packets + 1;
 
-        // 각도는 0.01도 단위
+        // 각도 단위 0.01도
         const float start_angle = read_uint16(packet[4], packet[5]) / 100.0f;
         float end_angle = read_uint16(packet[42], packet[43]) / 100.0f;
         if (end_angle < start_angle) {
@@ -725,7 +609,7 @@ void lidar_task(void *argument)
         const float step = (end_angle - start_angle) / 11.0f;
 
         for (int i = 0; i < 12; ++i) {
-            const int offset = 6 + i * 3;  // 거리 2바이트 + 신뢰도 1바이트
+            const int offset = 6 + i * 3;  // 거리 2 + 신뢰도 1
             const uint16_t distance_mm = read_uint16(packet[offset], packet[offset + 1]);
 
             float angle = start_angle + step * static_cast<float>(i);
@@ -733,14 +617,14 @@ void lidar_task(void *argument)
                 angle -= 360.0f;
             }
 
-            // 한 바퀴 완료: 완성된 스캔을 공유 버퍼로 넘기고 새 바퀴 시작
+            // 한 바퀴 끝 -> 공유 버퍼로 복사
             if (previous_angle > 300.0f && angle < 60.0f) {
                 const int64_t now_us = esp_timer_get_time();
                 const int64_t scan_us = now_us - rotation_start_us;
 
                 portENTER_CRITICAL(&g_scan_mux);
                 std::memcpy(g_scan_ranges, bins, sizeof(bins));
-                // 스캔 시각은 한 바퀴의 가운데 시점으로 (로봇이 움직이는 동안의 평균 위치)
+                // stamp는 한 바퀴 중간 시간으로
                 g_scan_stamp_us = now_us - scan_us / 2;
                 g_scan_time = static_cast<float>(scan_us) * 1e-6f;
                 g_scan_ready = true;
@@ -767,12 +651,8 @@ void lidar_task(void *argument)
 }
 
 
-// ===================================================================================
-// micro_ros_task: Agent 연결, 발행/구독
-// ===================================================================================
-
-builtin_interfaces__msg__Time to_ros_time(int64_t esp_time_us)
-{
+// micro-ROS
+builtin_interfaces__msg__Time to_ros_time(int64_t esp_time_us) {
     const int64_t ns = esp_time_us * 1000 + epoch_offset_ns;
     builtin_interfaces__msg__Time t;
     t.sec = static_cast<int32_t>(ns / 1000000000LL);
@@ -781,14 +661,9 @@ builtin_interfaces__msg__Time to_ros_time(int64_t esp_time_us)
 }
 
 
-/**
- * @brief Agent(PC)의 시계와 시간을 맞춘다.
- *
- * Nav2 는 /scan 시각에 맞는 TF 를 찾기 때문에 ESP32 가 찍는 stamp 가 PC 시간과 같아야 한다.
- * 부팅 후 경과 시간(esp_timer)과 PC epoch 시간의 차이를 저장해 두고 stamp 계산에 쓴다.
- */
-bool sync_time()
-{
+// PC랑 시간 맞추기
+// stamp가 PC 시간이랑 다르면 Nav2가 TF를 못 찾음
+bool sync_time() {
     if (rmw_uros_sync_session(1000) != RMW_RET_OK || !rmw_uros_epoch_synchronized()) {
         return false;
     }
@@ -797,17 +672,12 @@ bool sync_time()
 }
 
 
-void count_publish(rcl_ret_t rc)
-{
+void count_publish(rcl_ret_t rc) {
     publish_fail_streak = (rc == RCL_RET_OK) ? 0 : publish_fail_streak + 1;
 }
 
 
-/**
- * @brief /cmd_vel 수신 콜백: 최신 속도 명령을 control_task 에 넘긴다.
- */
-void cmd_vel_callback(const void *msg_in)
-{
+void cmd_vel_callback(const void *msg_in) {
     if (msg_in == nullptr) {
         return;
     }
@@ -821,13 +691,8 @@ void cmd_vel_callback(const void *msg_in)
 }
 
 
-/**
- * @brief 50ms 마다 control_task 가 계산한 오도메트리를 /odom 으로 발행한다.
- *
- * PC 의 odom_dynamic_tf 노드가 이 메시지로 odom -> base_footprint TF 를 만든다.
- */
-void odom_timer_callback(rcl_timer_t *timer, int64_t last_call_time)
-{
+// 50ms마다 /odom 발행 (PC의 odom_dynamic_tf가 이걸로 TF 만듦)
+void odom_timer_callback(rcl_timer_t *timer, int64_t last_call_time) {
     (void)last_call_time;
     if (timer == nullptr) {
         return;
@@ -853,11 +718,8 @@ void odom_timer_callback(rcl_timer_t *timer, int64_t last_call_time)
 }
 
 
-/**
- * @brief lidar_task 가 스캔을 완성했으면 /scan 으로 발행한다.
- */
-void publish_scan_if_ready()
-{
+// 스캔 완성됐으면 /scan 발행
+void publish_scan_if_ready() {
     bool ready = false;
     int64_t stamp_us = 0;
     float scan_time = 0.0f;
@@ -882,9 +744,8 @@ void publish_scan_if_ready()
 }
 
 
-void init_messages()
-{
-    // LaserScan: 0 ~ 359도, 1도 간격, base_scan 기준 (x = 로봇 정면, 반시계 방향)
+void init_messages() {
+    // LaserScan 0 ~ 359도, 1도 간격
     scan_message.header.frame_id.data = scan_frame_id;
     scan_message.header.frame_id.size = std::strlen(scan_frame_id);
     scan_message.header.frame_id.capacity = sizeof(scan_frame_id);
@@ -910,7 +771,7 @@ void init_messages()
     odom_message.child_frame_id.size = std::strlen(base_frame_id);
     odom_message.child_frame_id.capacity = sizeof(base_frame_id);
 
-    // 공분산 대각 성분 (x, y, z, roll, pitch, yaw): 평면 로봇이라 z/roll/pitch 는 크게
+    // 공분산 (x, y, z, roll, pitch, yaw), 평면이라 z/roll/pitch는 크게
     const double pose_cov[6] = {0.01, 0.01, 1e6, 1e6, 1e6, 0.05};
     const double twist_cov[6] = {0.01, 1e6, 1e6, 1e6, 1e6, 0.05};
     for (int i = 0; i < 6; ++i) {
@@ -920,15 +781,10 @@ void init_messages()
 }
 
 
-/**
- * @brief micro-ROS 노드를 만들고 /scan, /odom 발행과 /cmd_vel 구독을 처리하는 FreeRTOS task.
- *
- * 세 task 중 우선순위가 가장 낮다. Wi-Fi 통신은 지연이 생길 수 있는데,
- * 여기서 기다리는 동안에도 control_task 와 lidar_task 는 영향을 받지 않는다.
- * Agent 연결이 끊기면(ping 실패, 발행 연속 실패) 모터를 멈추고 재시작해 다시 접속한다.
- */
-void micro_ros_task(void *argument)
-{
+// 통신 task (우선순위 제일 낮음)
+// Wi-Fi가 느려져도 control_task, lidar_task는 영향 없음
+// agent 끊기면 (ping 실패, 발행 실패) 멈추고 재부팅
+void micro_ros_task(void *argument) {
     (void)argument;
 
     rcl_allocator_t allocator = rcl_get_default_allocator();
@@ -940,7 +796,7 @@ void micro_ros_task(void *argument)
     RCCHECK(rmw_uros_options_set_udp_address(
         CONFIG_MICRO_ROS_AGENT_IP, CONFIG_MICRO_ROS_AGENT_PORT, rmw_options));
 
-    // Agent 가 켜질 때까지 기다린다 (먼저 켜도 리셋 버튼이 필요 없도록)
+    // agent 켜질 때까지 대기
     while (rmw_uros_ping_agent_options(1000, 1, rmw_options) != RMW_RET_OK) {
         ESP_LOGW(TAG, "waiting for micro-ROS agent %s:%s",
                  CONFIG_MICRO_ROS_AGENT_IP, CONFIG_MICRO_ROS_AGENT_PORT);
@@ -953,8 +809,7 @@ void micro_ros_task(void *argument)
     rcl_node_t node;
     RCCHECK(rclc_node_init_default(&node, "pcb_robot_mcu", "", &support));
 
-    // LaserScan(약 1.5 KB), Odometry(약 0.7 KB)는 UDP 패킷 하나(MTU 512)보다 커서
-    // 조각 전송이 되는 Reliable QoS 로 발행한다 (Best Effort 는 MTU 를 넘을 수 없음)
+    // LaserScan(1.5KB), Odometry(0.7KB)가 MTU(512)보다 커서 reliable로 보냄
     RCCHECK(rclc_publisher_init_default(
         &scan_publisher, &node, ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, LaserScan), "scan"));
     RCCHECK(rclc_publisher_init_default(
@@ -962,8 +817,7 @@ void micro_ros_task(void *argument)
     RCCHECK(rclc_subscription_init_default(
         &cmd_vel_subscriber, &node, ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist), "cmd_vel"));
 
-    // Reliable 발행이 Wi-Fi 상태에 따라 오래 block 되지 않도록 대기 시간 제한
-    // (이 함수는 rmw 계층 핸들을 받으므로 rcl publisher 에서 꺼내서 넘긴다)
+    // reliable 발행이 너무 오래 막히지 않게
     rmw_uros_set_publisher_session_timeout(rcl_publisher_get_rmw_handle(&scan_publisher), 100);
     rmw_uros_set_publisher_session_timeout(rcl_publisher_get_rmw_handle(&odom_publisher), 50);
 
@@ -1012,7 +866,7 @@ void micro_ros_task(void *argument)
             sync_time();
         }
 
-        // 2초마다 상태 출력 (idf.py monitor)
+        // 2초마다 상태 출력 (monitor로 확인)
         if (now_us - last_log_us > 2000000) {
             last_log_us = now_us;
             OdomState odom;
@@ -1030,20 +884,19 @@ void micro_ros_task(void *argument)
     }
 }
 
-} // namespace
+}
 
 
-extern "C" void app_main(void)
-{
-    // 부팅 직후 모터가 움직이지 않도록 PWM 을 먼저 0 으로 설정
+extern "C" void app_main(void) {
+    // 켜지자마자 모터가 움직이지 않게 먼저 0
     motor_init();
     drive(0, 0);
 
-    // Wi-Fi 연결 (menuconfig 의 SSID/Password)
+    // Wi-Fi 연결 (menuconfig SSID/Password)
     ESP_ERROR_CHECK(uros_network_interface_initialize());
 
-    // 우선순위: 제어(7) > 라이다(6) > 통신(5)
-    // Wi-Fi 내부 task 가 core 0 에서 돌기 때문에 시간에 민감한 제어/라이다는 core 1 에 고정
+    // 제어(7) > 라이다(6) > 통신(5)
+    // Wi-Fi가 core 0에서 돌아서 제어, 라이다는 core 1
     xTaskCreatePinnedToCore(control_task, "control_task", CONTROL_TASK_STACK,
                             nullptr, CONTROL_TASK_PRIO, nullptr, CONTROL_TASK_CORE);
 
