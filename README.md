@@ -33,6 +33,8 @@
 
 | 폴더 | 원래 실습 | 고친 내용 |
 |---|---|---|
+| [`After_Class_study/261114`](./After_Class_study/261114) | [`261114`](./261114) | 이론 오류 수정·재정리, 실험 과정·결과 분석, `.ino` sketch, `millis()` 깜빡이기 |
+| [`After_Class_study/261115`](./After_Class_study/261115) | [`261115`](./261115) | 버튼 풀업/풀다운 불일치, 디바운스, 서보 떨림, 이론 재정리, 실험 과정·결과 분석 |
 | [`After_Class_study/261122`](./After_Class_study/261122) | [`261122`](./261122) | `move_robot_client` 실행 오류, 빠진 processor 노드·launch 파일, flake8 |
 
 ## 저장소 구조
@@ -76,6 +78,8 @@ Robotics-202135796/
 │       ├── firmware/  # ESP32 micro-ROS 펌웨어 (main.cpp)
 │       └── scripts/   # arduino-ide, groot2, idfsh
 └── After_Class_study/ # 수업 후 복습 (예전 실습 수정본, 원래 폴더는 그대로)
+    ├── 261114/        # ledPin, ledBlinkMillis sketch + 이론 재정리
+    ├── 261115/        # 버튼·ADC·부저·서보 sketch 7개 + 이론 재정리
     └── 261122/        # 1_pubsub(processor, launch 추가), 2_srvmsg, custom_interfaces
 ```
 

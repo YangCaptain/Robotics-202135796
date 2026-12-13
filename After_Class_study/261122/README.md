@@ -79,6 +79,11 @@ def main():
 
 ## 4. 실행 방법
 
+### 의존성
+- Ubuntu 24.04 + **ROS 2 Jazzy** (`rclpy`, `std_msgs`, `launch`, `launch_ros`)
+- `custom_interfaces`는 이 폴더에 포함 (`2_srvmsg`보다 먼저 빌드됨)
+
+### 빌드와 실행
 ```bash
 cp -r After_Class_study/261122/{1_pubsub,2_srvmsg,custom_interfaces} ~/robot_navigation/colcon_ws/src/
 cd ~/robot_navigation/colcon_ws
@@ -98,3 +103,8 @@ ros2 run 2_srvmsg move_robot_client 0 0 1.57 5       # 터미널 2
 - `ros2 run`이 된다고 파이썬 파일이 맞는 것은 아니다. `if __name__` 오타처럼 entry point 덕분에 가려지는 실수가 있다.
 - "기대 결과"를 적기 전에 직접 실행해서 확인해야 한다. 실행했다면 `NameError`를 바로 발견했을 것이다.
 - 만든 파일은 수업이 끝나기 전에 바로 커밋해야 한다. processor 노드는 사진만 남고 코드는 사라졌다.
+
+## 6. 기타 참고 사항
+- 원래 제출물(`261121/1_pubsub`, `261122/`)은 수정하지 않았다. 이 폴더는 수업 후 복습이다.
+- `pubsub_chain.launch.py`는 터미널 창을 따로 열지 않고 한 터미널에 세 노드의 로그를 같이 출력한다. 노드별로 보고 싶으면 `ros2 run`으로 하나씩 실행하고, listener는 `--ros-args -r /demo_topic:=/processed_topic`으로 리매핑한다.
+- MoveRobot의 `theta`는 라디안이다 (90° = 1.57).
