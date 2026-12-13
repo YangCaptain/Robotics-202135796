@@ -27,6 +27,14 @@
 | Project #2 | [`Project02`](./Project02) | Behavior Tree 복구 행동 설계 (`nav_to.xml`, Groot2, 시연 영상 포함) | ROS2 Jazzy / Gazebo / Nav2 |
 | 최종 프로젝트 | [`FinalProject`](./FinalProject) | 시뮬레이션 자율주행 통합 + PCB 로봇 ESP32 micro-ROS 펌웨어 (발표 자료 PDF 포함) | ROS2 Jazzy / Nav2 / ESP-IDF |
 
+## 수업 후 복습
+
+[`After_Class_study`](./After_Class_study): 수업이 끝난 뒤(12/13~) 예전 실습에서 잘못된 부분을 고친 코드. 원래 제출 폴더는 수정하지 않고 그대로 두었다.
+
+| 폴더 | 원래 실습 | 고친 내용 |
+|---|---|---|
+| [`After_Class_study/261122`](./After_Class_study/261122) | [`261122`](./261122) | `move_robot_client` 실행 오류, 빠진 processor 노드·launch 파일, flake8 |
+
 ## 저장소 구조
 
 ```
@@ -61,12 +69,14 @@ Robotics-202135796/
 │   ├── 11_bt/         # BT 패키지 (behavior_trees/edit/nav_to.xml, nav2_params.yaml, launch)
 │   ├── bt_screenshot.png
 │   └── demo.mp4       # 시연 영상
-└── FinalProject/      # 최종 프로젝트
-    ├── docs/          # 발표 자료 (pdf, pptx), 이미지, 시연 영상 5개
-    └── robot_navigation/
-        ├── colcon_ws/ # final_project 패키지, BT, 지도, RViz 설정
-        ├── firmware/  # ESP32 micro-ROS 펌웨어 (main.cpp)
-        └── scripts/   # arduino-ide, groot2, idfsh
+├── FinalProject/      # 최종 프로젝트
+│   ├── docs/          # 발표 자료 (pdf, pptx), 이미지, 시연 영상 5개
+│   └── robot_navigation/
+│       ├── colcon_ws/ # final_project 패키지, BT, 지도, RViz 설정
+│       ├── firmware/  # ESP32 micro-ROS 펌웨어 (main.cpp)
+│       └── scripts/   # arduino-ide, groot2, idfsh
+└── After_Class_study/ # 수업 후 복습 (예전 실습 수정본, 원래 폴더는 그대로)
+    └── 261122/        # 1_pubsub(processor, launch 추가), 2_srvmsg, custom_interfaces
 ```
 
 각 폴더의 README에 이론적 배경, 핵심 기술, 실험 과정, 결과 분석, 실행 방법을 정리했습니다.
