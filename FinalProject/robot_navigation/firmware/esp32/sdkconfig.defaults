@@ -1,0 +1,13 @@
+# idf.py set-target esp32 가 sdkconfig 를 만들 때 이 값을 먼저 넣는다.
+# Wi-Fi SSID / Password / Agent IP 는 비밀 정보이거나 PC마다 달라서 넣지 않는다
+#   -> idf.py menuconfig 에서 입력 (README 2.2절)
+
+# micro-ROS: XRCE-DDS + Wi-Fi(UDP) 로 Agent 에 접속
+CONFIG_MICRO_ROS_ESP_XRCE_DDS_MIDDLEWARE=y
+CONFIG_MICRO_ROS_ESP_NETIF_WLAN=y
+CONFIG_MICRO_ROS_AGENT_PORT="8888"
+
+# FreeRTOS tick 1 ms (기본 10 ms)
+#   micro_ros_task 루프의 vTaskDelay(1) 이 10 ms 가 아니라 1 ms 가 되고,
+#   pdMS_TO_TICKS() 로 만드는 주기(제어 20 ms 등)가 1 ms 단위로 정확해진다
+CONFIG_FREERTOS_HZ=1000

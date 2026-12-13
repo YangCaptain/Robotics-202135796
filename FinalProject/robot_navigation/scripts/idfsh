@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+# ROS2 환경 변수가 섞이지 않은 깨끗한 셸에서 ESP-IDF 환경만 활성화한다 (수업가이드 44번)
+# activate 스크립트 경로는 설치한 컴퓨터마다 다를 수 있어 ~/.espressif 아래에서 찾는다
+
+env -i \
+HOME="$HOME" \
+USER="$USER" \
+TERM="$TERM" \
+DISPLAY="${DISPLAY:-}" \
+XAUTHORITY="${XAUTHORITY:-}" \
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+bash --noprofile --norc -c '
+    ACTIVATE="$(find "$HOME/.espressif" -type f -name "activate_idf_v5.5.5.sh" 2>/dev/null | head -n 1)"
+    if [ -z "$ACTIVATE" ]; then
+        echo "activate_idf_v5.5.5.sh not found under ~/.espressif (EIM 설치 확인)"
+        exit 1
+    fi
+    source "$ACTIVATE"
+    export PATH="$IDF_PATH/tools:$PATH"
+    export PATH="$HOME/.local/bin:$PATH"
+    exec bash --noprofile --norc
+'
