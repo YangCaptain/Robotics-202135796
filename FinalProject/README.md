@@ -87,13 +87,12 @@ source install/setup.bash
 ```bash
 idfsh
 cd ~/robot_navigation/firmware/esp32
-idf.py menuconfig                # micro-ROS Settings → WiFi Configuration → WiFi Password 입력,
-                                 #   micro-ROS Agent IP = 이 PC의 IP (hostname -I)
+idf.py menuconfig                # micro-ROS Settings → micro-ROS Agent IP = 이 PC의 IP (hostname -I)
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-- 제출한 `sdkconfig`에는 수업 장소 Wi-Fi SSID(`Hancom_AI_Lab`), WLAN interface, Agent Port 8888, FreeRTOS tick 1ms(`CONFIG_FREERTOS_HZ=1000`)가 들어 있다. 비밀번호는 지웠으므로(9.5절) menuconfig에서 비밀번호와 Agent IP만 입력하면 된다.
+- 제출한 `sdkconfig`에는 수업 장소 Wi-Fi(`Hancom_AI_Lab`, 비밀번호 포함), WLAN interface, Agent Port 8888, FreeRTOS tick 1ms(`CONFIG_FREERTOS_HZ=1000`)가 들어 있다. 그래서 menuconfig에서는 Agent IP만 바꾸면 된다(9.5절).
 - `sdkconfig`가 없는 상태에서 처음부터 만들 때는 `idf.py set-target esp32`를 먼저 한다. 이때 `sdkconfig.defaults`의 값이 들어간다. (`sdkconfig`가 있을 때 `set-target`을 하면 새로 만들어지므로 하지 않는다.)
 - 모니터에 `micro-ROS ready (domain 15, time sync ok)`와 2초마다 `odom x=... | lidar pkt=... scans=...`가 나오면 정상이다.
 - Agent가 아직 없으면 `waiting for micro-ROS agent`를 출력하며 기다린다. 리셋 버튼을 누를 필요가 없다.
@@ -396,7 +395,7 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
 3. **시간 동기화**: Agent와 시계를 맞춰(`rmw_uros_sync_session`) `ROS 시각 = esp_timer + offset`으로 stamp를 찍고, 30초마다 다시 맞춘다.
 4. **연결 감시**: 1초마다 ping, 5번 연속 실패하거나 발행이 40번 연속 실패하면 모터를 멈추고 재부팅해 다시 접속한다.
 
-**빌드 확인**: ESP-IDF v5.5.5 + `micro_ros_espidf_component` 24.0.0으로 `idf.py build`를 통과했다(경고 없음; 앱 0xdddf0 B, 1MB 파티션의 13% 남음). 처음 빌드에서 두 가지를 고쳤다.
+**빌드 확인**: ESP-IDF v5.5.5 + `micro_ros_espidf_component` 24.0.0으로 `idf.py build`를 통과했다(경고 없음; 앱 0xdde20 B, 1MB 파티션의 13% 남음). 처음 빌드에서 두 가지를 고쳤다.
 - `rmw_uros_set_publisher_session_timeout()`은 rmw 계층 핸들을 받는다. 그래서 `rcl_publisher_get_rmw_handle(&publisher)`로 꺼내서 넘긴다(rcl publisher를 그대로 넘기면 컴파일 에러).
 - `rclc_timer_init_default()`는 Jazzy에서 deprecated다. `rclc_timer_init_default2(..., autostart=true)`로 바꿨다.
 
@@ -423,8 +422,8 @@ y=-0.138   100 100 100 ...   ← 반대쪽 상자
 | 5 | RViz에서 LaserScan을 켜고 로봇 정면에 상자 → 스캔이 로봇 앞에 찍히는지 | `LIDAR_FRONT_DEG` |
 | 6 | 느린 속도(0.05m/s)에서 안 움직이면 PWM_MIN을 올림 | `PWM_MIN`, `PWM_PER_MPS` |
 
-### 9.5 Wi-Fi 정보 주의
-`sdkconfig`에는 menuconfig에서 입력한 Wi-Fi SSID·비밀번호가 평문으로 들어간다. 그래서 제출한 `sdkconfig`는 SSID만 남기고 비밀번호(`CONFIG_ESP_WIFI_PASSWORD`)는 비워 두었다. Agent IP는 기본값(192.168.1.100)이라 플래시 전에 PC IP로 바꿔야 한다.
+### 9.5 Wi-Fi 설정
+`sdkconfig`에는 menuconfig에서 입력한 Wi-Fi SSID·비밀번호가 평문으로 들어간다. 제출한 `sdkconfig`에는 수업 장소에 안내된 공용 Wi-Fi(`Hancom_AI_Lab`)의 SSID와 비밀번호를 그대로 넣었다. 다른 곳에서 쓸 때는 menuconfig의 WiFi Configuration에서 바꾼다. Agent IP는 기본값(192.168.1.100)이라 플래시 전에 PC IP로 바꿔야 한다.
 
 ---
 
@@ -467,7 +466,7 @@ FinalProject/
 | `main/idf_component.yml`, `dependencies.lock` | micro-ROS component 24.0.0 |
 | `main/esp32_serial_transport.*` | 수업가이드 제공 (UART transport, Wi-Fi 사용 시 미사용) |
 | `sdkconfig.defaults` | `set-target` 때 들어가는 기본값: XRCE-DDS, WLAN interface, Agent Port 8888, `CONFIG_FREERTOS_HZ=1000` (Wi-Fi·IP는 넣지 않음) |
-| `sdkconfig` | `set-target` + menuconfig로 생성. SSID `Hancom_AI_Lab`, 비밀번호는 비움 (9.5절) |
+| `sdkconfig` | `set-target` + menuconfig로 생성. 수업 장소 Wi-Fi `Hancom_AI_Lab` (9.5절) |
 
 ---
 
